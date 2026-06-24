@@ -20,12 +20,12 @@ services:
         networks:
          default:
            ipv4_address: 172.22.0.25
-         macvlan0:
-           ipv4_address: 192.168.30.1
-         macvlan1:
-           ipv4_address: 192.168.31.1
-         macvlan2:
-           ipv4_address: 192.168.40.1
+        # macvlan0:
+        #   ipv4_address: 192.168.30.1
+        # macvlan1:
+        #   ipv4_address: 192.168.31.1
+        # macvlan2:
+        #   ipv4_address: 192.168.40.1
         volumes:
             - ./confs/gnb_template.conf:/opt/oai-gnb/etc/gnb.conf
             - /dev/bus/usb/:/dev/bus/usb/
