@@ -67,13 +67,14 @@ mode_label() {
 # ─── Last config persistence ──────────────────────────────────────────────────
 
 save_last_config() {
-    local mode="$1" ru_file="$2" cells_file="$3" additional_file="$4" gnb_ip="$5"
+    local mode="$1" ru_file="$2" cells_file="$3" additional_file="$4" gnb_ip="$5" sim_file="$6"
     cat > "$LAST_CONFIG_FILE" << EOF
 MODE=$mode
 RU_FILE=$ru_file
 CELLS_FILE=$cells_file
 ADDITIONAL_FILE=$additional_file
 GNB_IP=$gnb_ip
+SIM_FILE=$sim_file
 EOF
     echo -e "${GREEN}Configuration saved for next time.${NC}"
 }
@@ -83,7 +84,7 @@ load_last_config() {
     source "$LAST_CONFIG_FILE"
     MODE="${MODE:-physical}"
     GNB_IP="${GNB_IP:-172.22.0.25}"
-    if [ -f "$RU_FILE" ] && [ -f "$CELLS_FILE" ]; then return 0; fi
+    if [ -f "$RU_FILE" ] && [ -f "$CELLS_FILE" ] && [ -f "$SIM_FILE" ]; then return 0; fi
     echo -e "${YELLOW}Last configuration files no longer exist.${NC}"
     return 1
 }
@@ -93,6 +94,7 @@ show_last_config_menu() {
     echo -e "  ${CYAN}Mode:${NC}  $(mode_label "$MODE")"
     echo -e "  ${CYAN}RU:${NC}    $(basename "$RU_FILE")"
     echo -e "  ${CYAN}Cells:${NC} $(basename "$CELLS_FILE")"
+    echo -e "  ${CYAN}SIM:${NC}   $(basename "$SIM_FILE")"
     if [ "$MODE" == "rfsim" ]; then
         echo -e "  ${CYAN}gNB IP:${NC} ${GNB_IP}"
     elif [ -n "$ADDITIONAL_FILE" ] && [ "$ADDITIONAL_FILE" != "none" ]; then
@@ -194,6 +196,7 @@ confirm_selection() {
     echo -e "  ${CYAN}Mode:${NC}  $(mode_label "$MODE")"
     echo -e "  ${CYAN}RU:${NC}    $(basename "$1")"
     echo -e "  ${CYAN}Cells:${NC} $(basename "$2")"
+    echo -e "  ${CYAN}SIM:${NC}   $(basename "$4")"
     if [ "$MODE" == "rfsim" ]; then
         echo -e "  ${CYAN}gNB IP:${NC} $GNB_IP"
     elif [ -n "$3" ] && [ "$3" != "none" ]; then
@@ -219,7 +222,8 @@ replace_value_nested() {
 
 read_json_clean() {
     grep -v '^\s*//' "$1" | sed 's|//.*||' | sed 's|/\*.*\*/||' \
-        | sed 's/:\s*\(-\?[0-9][0-9]*[Ll]\)\b/: "\1"/g'
+        | sed 's/:\s*\(-\?[0-9][0-9]*[Ll]\)\b/: "\1"/g' \
+        | sed -E 's/dnn = "([^"]*)"/dnn = \\"\1\\"/g'
 }
 
 extract_json_params() {
@@ -254,6 +258,10 @@ extract_json_params() {
 
         if echo "$clean_json" | jq -e ".[\"$key\"] | type == \"string\"" >/dev/null 2>&1; then
             if [[ "$value" =~ ^-?[0-9]+[Ll]$ ]]; then
+                if replace_value_nested "$key" "$value"; then
+                    applied=$((applied+1)); applied_params+=("$key"); applied_values+=("$value")
+                else skipped_params+=("$key"); skipped_values+=("$value"); fi
+            elif [ "${value:0:1}" == "(" ]; then
                 if replace_value_nested "$key" "$value"; then
                     applied=$((applied+1)); applied_params+=("$key"); applied_values+=("$value")
                 else skipped_params+=("$key"); skipped_values+=("$value"); fi
@@ -444,6 +452,8 @@ if [ "$USE_LAST_CONFIG" = false ]; then
 
         CELLS_FILE=$(select_file "${CONF_DIR}/UE/Cells" "Cells configuration") || exit 1
         echo ""
+        SIM_FILE=$(select_file "${CONF_DIR}/UE/SIM" "SIM configuration") || exit 1
+        echo ""
 
         # Ask for gNB IP
         echo -e "${YELLOW}gNB IP address for RFSimulator connection:${NC}"
@@ -456,16 +466,18 @@ if [ "$USE_LAST_CONFIG" = false ]; then
         echo ""
         CELLS_FILE=$(select_file "${CONF_DIR}/UE/Cells" "Cells configuration") || exit 1
         echo ""
+        SIM_FILE=$(select_file "${CONF_DIR}/UE/SIM" "SIM configuration") || exit 1
+        echo ""
         ADDITIONAL_FILE=$(select_additional_options_file \
             "${CONF_DIR}/UE/UE_additional_flags")
         echo ""
     fi
 
-    confirm_selection "$RU_FILE" "$CELLS_FILE" "$ADDITIONAL_FILE" || {
+    confirm_selection "$RU_FILE" "$CELLS_FILE" "$ADDITIONAL_FILE" "$SIM_FILE" || {
         echo -e "${YELLOW}Configuration cancelled.${NC}"; exit 0
     }
 
-    save_last_config "$MODE" "$RU_FILE" "$CELLS_FILE" "$ADDITIONAL_FILE" "$GNB_IP"
+    save_last_config "$MODE" "$RU_FILE" "$CELLS_FILE" "$ADDITIONAL_FILE" "$GNB_IP" "$SIM_FILE"
 fi
 
 # ── Output file ───────────────────────────────────────────────────────────────
@@ -498,6 +510,7 @@ echo ""
 # ── Apply JSON files ──────────────────────────────────────────────────────────
 extract_json_params "$RU_FILE"    "RU"
 extract_json_params "$CELLS_FILE" "Cells"
+extract_json_params "$SIM_FILE"   "SIM"
 rm -f "${OUTPUT_FILE}.bak"
 
 echo -e "${GREEN}================================================${NC}"
