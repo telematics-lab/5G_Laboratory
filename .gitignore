@@ -7,8 +7,7 @@
 /confs/ue_template.conf.backup*
 
 # Generated output conf files
-gnb_configured.conf
-ue_configured.conf
+*_configured*.conf
 
 # Logs
 Open5GS_CN/log/
