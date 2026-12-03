@@ -42,11 +42,12 @@ The configuration helper scripts (`configure_gnb.sh`, `configure_ue.sh`, `manage
 ├── confs/                   # Configuration templates & component JSON parameters
 │   ├── RUs/                 # Radio Unit Profiles (RFSim, USRP B210/X310/X410)
 │   ├── gNB/                 # gNodeB configurations
-│   │   └── Cells/           # Band and frequency layouts (e.g., n78, 30kHz SCS)
+│   │   ├── Cells/           # Band and frequency layouts (e.g., n78, 30kHz SCS)
+│   │   └── gNB_additional_flags/ # Extra CLI flags (Physical mode only, e.g. -E)
 │   ├── UE/                  # User Equipment configurations
 │   │   ├── Cells/           # UE frequency band settings
 │   │   ├── SIM/             # Pre-configured subscriber profile JSONs (IMSI, Key, OPc)
-│   │   └── UE_additional_flags/ # Extra CLI flags (Physical mode only)
+│   │   └── UE_additional_flags/ # (Optional, create it if needed) Extra CLI flags (Physical mode only)
 │   ├── gnb_template.conf    # Baseline Libconfig template for OAI gNB
 │   └── ue_template.conf     # Baseline Libconfig template for OAI NR-UE
 ├── docker-compose_cn.yaml   # Docker Compose file for Open5GS 5G Core Network
@@ -115,19 +116,25 @@ You can use the helper script `./manage_subscribers.sh`, which supports both an 
 ---
 
 ### 3. Configure & Run the gNodeB (gNB)
-The `./configure_gnb.sh` script automates the creation of a tailored `gnb_configured.conf` file by merging your selected Radio Unit (RU) parameters and Cell profile parameters, syncing essential variables (AMF IP, MCC, MNC, TAC) from `.env.cn`.
+The `./configure_gnb.sh` script patches the gNB configuration by merging your selected Radio Unit (RU) parameters and Cell profile parameters, syncing essential variables (AMF IP, MCC, MNC, TAC) from `.env.cn`.
 
 1. Run the configuration script:
    ```bash
    ./configure_gnb.sh
    ```
+   If a previous configuration exists (`.gnb_last_config`), the script first offers to reuse it.
 2. Select your desired operational mode:
    - `1) Physical`: Starts OAI gNB using a physical USRP.
    - `2) RFSimulator`: Runs a pure software simulation.
-3. Select the appropriate JSON files when prompted (e.g. `RFSim_gNB.json` for RFSimulator, or `USRP_B210_gNB.json` for a physical USRP B210).
+3. Select the RU profile. In RFSimulator mode `RFSim_gNB.json` is selected automatically; in Physical mode choose your SDR (e.g. `USRP_B210_gNB.json`).
 4. Select the cell frequency profile (e.g., `n78_30scs_106prb.json`).
-5. Choose whether to output to a standalone configuration file (default: `gnb_configured.conf`) or overwrite the template.
-6. The script will write appropriate environment parameters to `.env.gnb` and ask: **"Do you want to start the gNB container now? (y/n)"**. Type `y` to launch the gNB container immediately.
+5. *(Physical mode only)* Optionally select an additional flags file from `confs/gNB/gNB_additional_flags/` (e.g. `three_quarter_sampling.json` adds `-E`).
+6. Choose the output option:
+   - `1) Create new file` (default): writes a standalone file (e.g. `gnb_configured.conf`), useful to inspect the result.
+   - `2) Overwrite template`: patches `confs/gnb_template.conf` in place, keeping a timestamped backup.
+
+   > ⚠️ `docker-compose_ran.yaml` mounts **`confs/gnb_template.conf`** into the container. To actually run the gNB with the new parameters, choose option **2**.
+7. The script will write appropriate environment parameters to `.env.gnb` and ask: **"Do you want to start the gNB container now? (y/n)"**. Type `y` to launch the gNB container (`oai-gnb` or `oai-gnb-rfsim`).
 
 ---
 
@@ -138,11 +145,16 @@ The `./configure_ue.sh` script prepares OAI NR-UE options and sets up `.env.ue` 
    ```bash
    ./configure_ue.sh
    ```
+   If a previous configuration exists (`.ue_last_config`), the script first offers to reuse it.
 2. Select your operational mode matching the gNB (e.g., `2) RFSimulator`).
-3. Under RFSimulator mode, the script automatically selects the correct loopback profile `RFSim_UE.json` and prompts you for the **gNB IP address** to connect to (Default is `172.22.0.25`).
+3. Select the RU profile. In RFSimulator mode `RFSim_UE.json` is selected automatically; in Physical mode choose your SDR (e.g. `USRP_B210_UE.json`).
 4. Select the matching cell configuration (e.g., `n78_30scs_106prb.json`).
-5. Choose whether to save the configuration or overwrite the baseline template.
-6. The script will generate `.env.ue` and offer to start the UE container. Confirm by typing `y`.
+5. Select the SIM profile from `confs/UE/SIM/` (e.g., `001010000000001.json`). The same IMSI must be registered in the core (see step 2).
+6. *(RFSimulator mode)* Enter the **gNB IP address** to connect to (default `172.22.0.25`).
+   *(Physical mode)* Optionally select an additional flags file from `confs/UE/UE_additional_flags/`.
+7. Choose the output option, as for the gNB:
+   > ⚠️ `docker-compose_ran.yaml` mounts **`confs/ue_template.conf`**: choose option **2) Overwrite template** so the container uses the new parameters (SIM included).
+8. The script will generate `.env.ue` and offer to start the UE container (`oai-nr-ue` or `oai-nr-ue-rfsim`). Confirm by typing `y`.
 
 * **Note**: In RFSimulator mode, the UE container runs in **host network mode** (`network_mode: host`) and binds to `/dev/net/tun` to establish a virtual network interface on the host machine.
 
@@ -239,14 +251,14 @@ Create a JSON file under `confs/UE/Cells/` (e.g., `confs/UE/Cells/n78_custom_100
 ```json
 {
   "band": 78,
-  "rf_freq": 3619200000L,
+  "rf_freq": "3619200000L",
   "rf_offset": 0,
   "numerology": 1,
   "N_RB_DL": 106,
   "ssb_start": 516
 }
 ```
-*Note: The `rf_freq` value requires the `L` suffix for 64-bit integer parsing in OAI libconfig.*
+*Note: OAI libconfig needs the `L` suffix on `rf_freq` (64-bit integer). Since `3619200000L` is not valid JSON, write it as a string (`"3619200000L"`): `configure_ue.sh` writes it to the `.conf` without quotes and strips the `L` when building the RFSimulator `-C` flag.*
 
 #### C. Create a New SIM Profile (Optional)
 If you need a new subscriber SIM card representation, create a JSON file under `confs/UE/SIM/` named `<IMSI>.json` (e.g., `confs/UE/SIM/001010000000002.json`):
@@ -280,9 +292,12 @@ Once your custom JSON files are created:
 
 ## 🛑 Stopping the Environment
 
-To cleanly stop the laboratory, close the interactive RAN containers (or press `Ctrl+C` on their respective running terminals) and stop the Core Network container cluster:
+To cleanly stop the laboratory, close the interactive RAN containers (or press `Ctrl+C` on their respective running terminals), remove them, and then stop the Core Network container cluster:
 
 ```bash
+# Removes the gNB / UE containers (they are attached to the core network bridge)
+docker compose -f docker-compose_ran.yaml down
+
 # Stops and removes all core network containers
 ./start_cn.sh down
 ```
