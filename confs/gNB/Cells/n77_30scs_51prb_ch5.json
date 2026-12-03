@@ -1,0 +1,13 @@
+{
+ "absoluteFrequencySSB": 666048,
+ "dl_absoluteFrequencyPointA": 665376,
+ "dl_frequencyBand": 77,
+ "dl_subcarrierSpacing": 1,
+ "dl_carrierBandwidth": 51,
+ "initialDLBWPlocationAndBandwidth": 13750,
+ "ul_frequencyBand": 77,
+ "ul_absoluteFrequencyPointA": 665376,
+ "ul_subcarrierSpacing": 1,
+ "ul_carrierBandwidth": 51,
+ "initialULBWPlocationAndBandwidth": 13750
+}

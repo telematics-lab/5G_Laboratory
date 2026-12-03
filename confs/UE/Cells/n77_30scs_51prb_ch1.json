@@ -1,0 +1,8 @@
+{
+ "band": 77,
+ "rf_freq": "3909900000L",
+ "rf_offset": 0,
+ "numerology": 1,
+ "N_RB_DL": 51,
+ "ssb_start": 192
+}
