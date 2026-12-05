@@ -3,8 +3,6 @@
     "att_rx": 0,
     "max_rxgain": 101,
     "sdr_addrs": "serial = 34AF4F6",
-    "tx_subdev": "A:A",
-    "rx_subdev": "A:A",
-    "time_src": "external",
-    "clock_src": "external"
+    "time_src": "internal",
+    "clock_src": "internal"
 }

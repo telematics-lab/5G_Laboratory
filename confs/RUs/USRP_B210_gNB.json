@@ -3,6 +3,6 @@
     "att_rx": 19,
     "max_rxgain": 120,
     "sdr_addrs": "serial = 31C5255",
-    "time_src": "external",
-    "clock_src": "external"
+    "time_src": "internal",
+    "clock_src": "internal"
 }
